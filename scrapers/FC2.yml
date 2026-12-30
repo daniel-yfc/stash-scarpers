@@ -1,35 +1,93 @@
 # yaml-language-server: $schema=../validator/scraper.schema.json
-# fc2 (adult.contents.fc2.com) — FC2 adult contents marketplace.
-# Verification status (2026-10-06, live rendered DOM):
-#   9/9 scene selectors HIT on 3 loaded article pages
-#   (4988302, 4979753, 4772001 — incl. 18 tags on 4772001).
-#   eKYC wall is INTERMITTENT and rate-triggered (first page loads,
-#   subsequent requests get walled); login does not clear it.
-#   Search endpoint: /search/?q= (2026-10-15, user-confirmed; US IPs blocked).
-# Last Updated: 2026-10-15
+# FC2 (fc2guide.com/market) — FC2 adult contents marketplace, via the
+# FC2ガイド mirror/index site instead of adult.contents.fc2.com.
+# Public Surf version: driver.useSurf: true; no driver.cookies.
+#
+# Why this rewrite exists (user ruling 2026-12-30): the previous version
+# scraped adult.contents.fc2.com directly. That site's eKYC wall is
+# intermittent and rate-triggered (first page loads, subsequent requests
+# get walled; login does not clear it) and its search endpoint blocks
+# US IPs, so search selectors were never verified from a non-blocked IP.
+# fc2guide.com serves the same catalogue server-side (WordPress; the
+# age gate is a JS/CSS overlay only, content is in the HTML), with
+# stable semantic classes (detail-id, detail-title, detail-creator,
+# fact-table dt/dd, tag-list, official-sample-gallery-grid,
+# market-card). No login, cookies, or credentials are needed.
+#
+# Verification status (2026-12-30, anonymous fetch, HTTP 200):
+#   Item pages 4933531, 4772001, 4988302: Code, Title, Studio,
+#   Details, Tags, Image, Date all HIT. 4933531 matches the
+#   user-supplied expected values field for field (Code
+#   FC2-PPV-4933531, Date 2026-07-05, Studio おなコレ, 9 tags,
+#   Image = first sample image, not og:image).
+#   Search /market/search/?q=ラガーマン: market-card structure HIT
+#   (Title, URLs, Image, Code, Date, Studio). Search by bare code
+#   (q=4933531) returns the single matching card.
+#   Nonexistent item (99999999) returns HTTP 404 with no detail-id,
+#   detail-title, or og:url, so every field is empty (fail-closed;
+#   no partial metadata).
+#   Stash runtime load/live test: NOT_RUN.
+#
+# Migration: legacy adult.contents.fc2.com/article/{code}/ URLs stored
+# in existing libraries still route here; the code is extracted and
+# the fc2guide.com item page is scraped instead of the walled page.
+# sceneByQueryFragment likewise normalises either domain's URL to
+# the fc2guide.com item page. Returned URLs are fc2guide.com URLs.
+#
+# Known residual risk: sceneByFragment with a filename containing no
+# 5+ digit code (or a wrong code) fetches a nonexistent item, gets a
+# 404 zero-field result, and zero rows plus Studio/Tags relationship
+# mapping is the known upstream nil-pointer panic trigger. This is
+# inherited from the previous version's fragment design, not new.
+#
+# Deliberate omissions:
+# - Duration: the source fact 本編時間 (e.g. 49分30秒) is present but
+#   not mapped, by decision: it is outside the user-specified field
+#   list for this rewrite, and the mapped runtime cannot return a
+#   typed int for Scene.Duration (see BRAVO_JAPAN.yml Duration note).
+# - Performers: no structured performer field exists on the item
+#   page; the seller (販売者) is the Studio, not a performer.
+# - Search Tags: search cards truncate tags with a "+N" marker, so
+#   search results omit Tags rather than returning a partial list;
+#   the detail scrape returns the full tag-list.
+# Last Updated: 2026-12-30
 
 name: FC2
 
 sceneByURL:
   - action: scrapeXPath
     url:
-      - https://adult.contents.fc2.com/article/
+      - fc2guide.com/market/item/
+      - www.fc2guide.com/market/item/
+    scraper: sceneScraper
+  # Legacy domain: extract the code, scrape the fc2guide.com page.
+  - action: scrapeXPath
+    url:
+      - adult.contents.fc2.com/article/
+    queryURL: https://fc2guide.com/market/item/{url}/
+    queryURLReplace:
+      url:
+        - regex: .*?(\d{5,}).*
+          with: $1
     scraper: sceneScraper
 
-# 2026-10-15: search verified by user (US IP blocked, cannot verify selectors
-# from here — marked UNVERIFIED, needs check from non-blocked IP).
 sceneByName:
   action: scrapeXPath
-  queryURL: https://adult.contents.fc2.com/search/?q={}
+  queryURL: https://fc2guide.com/market/search/?q={}
   scraper: sceneSearch
+
 sceneByQueryFragment:
   action: scrapeXPath
-  queryURL: "{url}"
+  queryURL: https://fc2guide.com/market/item/{url}/
+  queryURLReplace:
+    url:
+      - regex: .*?(\d{5,}).*
+        with: $1
   scraper: sceneScraper
 
 sceneByFragment:
   action: scrapeXPath
-  queryURL: https://adult.contents.fc2.com/article/{filename}/
+  queryURL: https://fc2guide.com/market/item/{filename}/
   queryURLReplace:
     filename:
       - regex: .*?(\d{5,}).*
@@ -39,126 +97,140 @@ sceneByFragment:
 groupByURL:
   - action: scrapeXPath
     url:
-      - https://adult.contents.fc2.com/article/
+      - fc2guide.com/market/item/
+      - www.fc2guide.com/market/item/
+    scraper: movieScraper
+  - action: scrapeXPath
+    url:
+      - adult.contents.fc2.com/article/
+    queryURL: https://fc2guide.com/market/item/{url}/
+    queryURLReplace:
+      url:
+        - regex: .*?(\d{5,}).*
+          with: $1
     scraper: movieScraper
 
 xPathScrapers:
-  # Verified 2026-10-15 against user-provided rendered search HTML
-  # (q=test, q=人妻): 35 cards, 10/10 title+URL+image hit.
   sceneSearch:
     common:
-      $item: //div[contains(concat(' ', normalize-space(@class), ' '), ' c-cntCard-110-f ')]
+      $item: //article[contains(concat(' ', normalize-space(@class), ' '), ' market-card ')]
     scene:
-      Title: $item//div[contains(concat(' ', normalize-space(@class), ' '), ' c-cntCard-110-f_indetail ')]//a/text()
-      URLs: $item//div[contains(concat(' ', normalize-space(@class), ' '), ' c-cntCard-110-f_indetail ')]//a/@href
-      Image: $item//div[contains(concat(' ', normalize-space(@class), ' '), ' c-cntCard-110-f_thumb ')]//img/@src
-  sceneScraper:
-    scene:
-      Title:
-        selector: //div[contains(concat(' ', normalize-space(@class), ' '), ' items_article_headerInfo ')]/h3/text()
-        concat: ""
-
-      Details:
-        selector: //iframe[@data-iframe='description']/@src
+      Title: $item//h3[contains(concat(' ', normalize-space(@class), ' '), ' card-title ')]/a/text()
+      URLs:
+        selector: $item//h3[contains(concat(' ', normalize-space(@class), ' '), ' card-title ')]/a/@href
         postProcess:
           - replace:
               - regex: '^/'
-                with: https://adult.contents.fc2.com
-          - subScraper:
-              selector: //body//text()[not(ancestor::script) and not(ancestor::style)][normalize-space()]
-              concat: "\n"
+                with: https://fc2guide.com/
+      Image: $item//a[contains(concat(' ', normalize-space(@class), ' '), ' market-thumbnail ')]/img/@src
+      Code:
+        selector: $item//p[contains(concat(' ', normalize-space(@class), ' '), ' card-id ')]/strong/text()
+        postProcess:
+          - replace:
+              - regex: 'FC2PPV\s*(\d+)'
+                with: FC2-PPV-$1
+      Date:
+        selector: $item//span[contains(concat(' ', normalize-space(@class), ' '), ' card-date ')]/text()
+        postProcess:
+          - replace:
+              - regex: .*?(\d{4})-(\d{1,2})-(\d{1,2}).*
+                with: $1-$2-$3
+          - parseDate: 2006-01-02
+      Studio:
+        Name: $item//p[contains(concat(' ', normalize-space(@class), ' '), ' card-creator ')]/a/text()
+        URLs:
+          selector: $item//p[contains(concat(' ', normalize-space(@class), ' '), ' card-creator ')]/a/@href
+          postProcess:
+            - replace:
+                - regex: '^/'
+                  with: https://fc2guide.com/
+
+  sceneScraper:
+    scene:
+      Title: //h1/span[contains(concat(' ', normalize-space(@class), ' '), ' detail-title ')]/text()
+
+      Details:
+        selector: "//div[contains(concat(' ', normalize-space(@class), ' '), ' description-intro ')]//text()[normalize-space()][not(contains(., '<iframe'))]"
+        concat: "\n"
 
       URLs:
         selector: /html/head/meta[@property='og:url']/@content
 
       Date:
-        selector: //*[@id='top']/div[1]/section[1]/div/section/div[2]/div[2]/p/text()
+        selector: //dt[@data-i18n='販売開始日']/following-sibling::dd[1]/text()
         postProcess:
-          - replace:
-              - regex: .*(\d{4})[./-]?(\d{1,2})[./-]?(\d{1,2}).*
-                with: $1-$2-$3
           - parseDate: 2006-01-02
-
-      Duration:
-        selector: //div[contains(concat(' ', normalize-space(@class), ' '), ' items_article_MainitemThumb ')]//p[contains(concat(' ', normalize-space(@class), ' '), ' items_article_info ')]/text()
 
       Tags:
         Name:
-          selector: //a[contains(concat(concat(' ', normalize-space(@class)), ' '), ' tagTag ')]/text()
+          selector: //ul[contains(concat(' ', normalize-space(@class), ' '), ' tag-list ')]/li/*[self::a or self::span]/text()
 
       Image:
-        selector: //section[contains(concat(' ', normalize-space(@class), ' '), ' items_article_SampleImages ')]//li[1]/a/@href
+        selector: //div[contains(concat(' ', normalize-space(@class), ' '), ' official-sample-gallery-grid ')]/figure[1]/img/@src
         postProcess:
           - replace:
-              - regex: ^//
-                with: https://
+              - regex: '^//(.*)'
+                with: https://$1
+              - regex: '^/([^/].*)'
+                with: https://fc2guide.com/$1
 
-      # Studio convention: label/brand-level field → Studio (sub-studio model,
-      # StashDB amateur-studios).
-      # Studio URLs mapped from the same anchor as Studio Name for Identify URL-matching.
-      # Parent studio (platform/network) assigned manually once; Ignore Auto-Tag
-      # recommended for short label names.
+      # Studio convention: seller/brand-level field → Studio (sub-studio
+      # model, StashDB amateur-studios). Studio URLs mapped from the
+      # same anchor as Studio Name for Identify URL-matching.
       Studio:
         Name:
-          selector: //section[contains(concat(' ', normalize-space(@class), ' '), ' items_comment_sellerBox ')]//h4/a/text()
-
+          selector: //p[contains(concat(' ', normalize-space(@class), ' '), ' detail-creator ')]/a/text()
         URLs:
-          selector: //section[contains(concat(' ', normalize-space(@class), ' '), ' items_comment_sellerBox ')]//h4/a/@href
+          selector: //p[contains(concat(' ', normalize-space(@class), ' '), ' detail-creator ')]/a/@href
+          postProcess:
+            - replace:
+                - regex: '^/'
+                  with: https://fc2guide.com/
+
       Code:
-        selector: //meta[@name='description']/@content
-        postProcess:
-          - replace:
-              - regex: (?s).*?(FC2-PPV-\d+).*
-                with: $1
+        selector: //h1/span[contains(concat(' ', normalize-space(@class), ' '), ' detail-id ')]/text()
 
   movieScraper:
     group:
-      Name:
-        selector: //div[contains(concat(' ', normalize-space(@class), ' '), ' items_article_headerInfo ')]/h3/text()
-        concat: ""
+      Name: //h1/span[contains(concat(' ', normalize-space(@class), ' '), ' detail-title ')]/text()
 
       Synopsis:
-        selector: //iframe[@data-iframe='description']/@src
-        postProcess:
-          - replace:
-              - regex: '^/'
-                with: https://adult.contents.fc2.com
-          - subScraper:
-              selector: //body//text()[not(ancestor::script) and not(ancestor::style)][normalize-space()]
-              concat: "\n"
+        selector: "//div[contains(concat(' ', normalize-space(@class), ' '), ' description-intro ')]//text()[normalize-space()][not(contains(., '<iframe'))]"
+        concat: "\n"
 
       URLs:
         selector: /html/head/meta[@property='og:url']/@content
 
       Date:
-        selector: //*[@id='top']/div[1]/section[1]/div/section/div[2]/div[2]/p/text()
+        selector: //dt[@data-i18n='販売開始日']/following-sibling::dd[1]/text()
         postProcess:
-          - replace:
-              - regex: .*(\d{4})[./-]?(\d{1,2})[./-]?(\d{1,2}).*
-                with: $1-$2-$3
           - parseDate: 2006-01-02
 
-      Duration:
-        selector: //div[contains(concat(' ', normalize-space(@class), ' '), ' items_article_MainitemThumb ')]//p[contains(concat(' ', normalize-space(@class), ' '), ' items_article_info ')]/text()
-
       FrontImage:
-        selector: //section[contains(concat(' ', normalize-space(@class), ' '), ' items_article_SampleImages ')]//li[1]/a/@href
+        selector: //div[contains(concat(' ', normalize-space(@class), ' '), ' official-sample-gallery-grid ')]/figure[1]/img/@src
         postProcess:
           - replace:
-              - regex: ^//
-                with: https://
+              - regex: '^//(.*)'
+                with: https://$1
+              - regex: '^/([^/].*)'
+                with: https://fc2guide.com/$1
 
-      # Studio convention: label/brand-level field → Studio (sub-studio model,
-      # StashDB amateur-studios).
-      # Studio URLs mapped from the same anchor as Studio Name for Identify URL-matching.
-      # Parent studio (platform/network) assigned manually once; Ignore Auto-Tag
-      # recommended for short label names.
       Studio:
         Name:
-          selector: //section[contains(concat(' ', normalize-space(@class), ' '), ' items_comment_sellerBox ')]//h4/a/text()
-
+          selector: //p[contains(concat(' ', normalize-space(@class), ' '), ' detail-creator ')]/a/text()
         URLs:
-          selector: //section[contains(concat(' ', normalize-space(@class), ' '), ' items_comment_sellerBox ')]//h4/a/@href
+          selector: //p[contains(concat(' ', normalize-space(@class), ' '), ' detail-creator ')]/a/@href
+          postProcess:
+            - replace:
+                - regex: '^/'
+                  with: https://fc2guide.com/
+
       Tags:
         Name:
-          selector: //a[contains(concat(concat(' ', normalize-space(@class)), ' '), ' tagTag ')]/text()
+          selector: //ul[contains(concat(' ', normalize-space(@class), ' '), ' tag-list ')]/li/*[self::a or self::span]/text()
+
+driver:
+  useSurf: true
+  headers:
+    - Key: User-Agent
+      Value: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36
