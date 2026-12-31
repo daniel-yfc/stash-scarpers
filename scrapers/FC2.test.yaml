@@ -6,9 +6,21 @@
 # item and search pages load anonymously with HTTP 200.
 # 4933531 is the user-supplied reference case. 4772001 and 4988302
 # were carried over from the previous test list and re-verified
-# on fc2guide.com. Search: https://fc2guide.com/market/search/?q={}
+# on fc2guide.com. 2003094 is an older item (2021-08-12) added
+# 2026-12-31 to cover legacy catalogue structure; all fields HIT.
+# Known-404 (fail-closed, not in urls): 1004377, 123461, 387449,
+# 3005410 return HTTP 404 with every field empty (delisted or not
+# indexed on fc2guide; verified 2026-12-30). Nonexistent codes
+# likewise 404. fc2guide also serves intermittent Cloudflare
+# challenge pages under rapid fetching; those yield empty fields,
+# never partial metadata.
+# Search: https://fc2guide.com/market/search/?q={}
 urls:
+  - https://fc2guide.com/market/item/2003094/
   - https://fc2guide.com/market/item/4772001/
   - https://fc2guide.com/market/item/4933531/
   - https://fc2guide.com/market/item/4988302/
+probes:
+  - "4933531"
+  - "ラガーマン"
 multi: true
