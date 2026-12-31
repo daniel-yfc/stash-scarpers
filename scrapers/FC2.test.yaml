@@ -1,18 +1,26 @@
-# fc2 live-test fixtures (browser verified 2026-10-06)
-# URL pattern: https://adult.contents.fc2.com/article/{code}
-# NOTE: eKYC wall is INTERMITTENT and rate-triggered — first page loads, subsequent
-# requests get walled (6 specified codes: only 4772001 loaded, 9/9 selectors HIT;
-# other 5 walled in sequence). Login does not clear it (wall demands ID documents
-# after login). Pages load anonymously when not walled.
-# No search endpoint in scraper (sceneByURL only).
+# FC2 live-test fixtures (fc2guide.com, anonymous fetch verified 2026-12-30)
+# URL pattern: https://fc2guide.com/market/item/{code}/
+# NOTE: source switched from adult.contents.fc2.com (eKYC wall,
+# rate-triggered; search blocks US IPs) to fc2guide.com/market
+# (user ruling 2026-12-30). Age gate is a JS/CSS overlay only;
+# item and search pages load anonymously with HTTP 200.
+# 4933531 is the user-supplied reference case. 4772001 and 4988302
+# were carried over from the previous test list and re-verified
+# on fc2guide.com. 2003094 is an older item (2021-08-12) added
+# 2026-12-31 to cover legacy catalogue structure; all fields HIT.
+# Known-404 (fail-closed, not in urls): 1004377, 123461, 387449,
+# 3005410 return HTTP 404 with every field empty (delisted or not
+# indexed on fc2guide; verified 2026-12-30). Nonexistent codes
+# likewise 404. fc2guide also serves intermittent Cloudflare
+# challenge pages under rapid fetching; those yield empty fields,
+# never partial metadata.
+# Search: https://fc2guide.com/market/search/?q={}
 urls:
-  - https://adult.contents.fc2.com/article/4772001/
-  - https://adult.contents.fc2.com/article/4772125/
-  - https://adult.contents.fc2.com/article/4775833/
-  - https://adult.contents.fc2.com/article/4809761/
-  - https://adult.contents.fc2.com/article/2366634/
-  - https://adult.contents.fc2.com/article/2412546/
-  - https://adult.contents.fc2.com/article/4988302/
-  - https://adult.contents.fc2.com/article/4979753/
-  - https://adult.contents.fc2.com/article/4983173/
+  - https://fc2guide.com/market/item/2003094/
+  - https://fc2guide.com/market/item/4772001/
+  - https://fc2guide.com/market/item/4933531/
+  - https://fc2guide.com/market/item/4988302/
+probes:
+  - "4933531"
+  - "ラガーマン"
 multi: true
